@@ -496,8 +496,11 @@ document.addEventListener('DOMContentLoaded', () => {
     link.addEventListener('click', () => selectState(link.dataset.jumpState));
   });
 
-  // Contact Inquiry Form
-  inquiryForm.addEventListener('submit', (e) => {
+  // Contact Inquiry Form -> delivers directly to jalgroupdevelopers@outlook.com
+  const RECIPIENT_EMAIL = 'jalgroupdevelopers@outlook.com';
+  const submitBtn = inquiryForm.querySelector('button[type="submit"]');
+
+  inquiryForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('full-name').value.trim();
     const org = document.getElementById('organization').value.trim();
@@ -513,8 +516,66 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    formFeedback.className = 'form-feedback success';
-    formFeedback.innerHTML = `<strong>Inquiry logged for ${org}</strong> (${region} &bull; ${sector}). In a live deployment, this routes directly to the JAL Group Tender Desk (<code>tenders@jalgroup-infra.com</code>).`;
-    inquiryForm.reset();
+    const subject = `JAL Group Inquiry: ${org} (${region} - ${sector})`;
+    const mailBody = [
+      `Name: ${name}`,
+      `Organization: ${org}`,
+      `Work Email: ${email}`,
+      `South Indian State: ${region}`,
+      `Infrastructure Sector: ${sector}`,
+      ``,
+      `Scope / Tender Summary:`,
+      brief,
+    ].join('\n');
+    const mailtoHref = `mailto:${RECIPIENT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(mailBody)}`;
+
+    if (window.location.protocol === 'file:') {
+      window.location.href = mailtoHref;
+      formFeedback.className = 'form-feedback success';
+      formFeedback.innerHTML = `Opening your email client to send this inquiry to <strong>${RECIPIENT_EMAIL}</strong>. You can also email us directly via <a href="${mailtoHref}" class="text-link">${RECIPIENT_EMAIL}</a>.`;
+      return;
+    }
+
+    const originalLabel = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Sending Inquiry...';
+    formFeedback.className = 'form-feedback';
+    formFeedback.textContent = '';
+
+    try {
+      const res = await fetch(`https://formsubmit.co/ajax/${RECIPIENT_EMAIL}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          name,
+          organization: org,
+          email,
+          state: region,
+          sector,
+          message: brief,
+          _subject: subject,
+          _replyto: email,
+          _template: 'table',
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === 'false' || data.success === false) {
+        throw new Error(data.message || 'Submission service returned an error.');
+      }
+
+      formFeedback.className = 'form-feedback success';
+      formFeedback.innerHTML = `<strong>Thank you, ${name}.</strong> Your inquiry for <strong>${org}</strong> (${region} &bull; ${sector}) has been routed to <strong>${RECIPIENT_EMAIL}</strong>.`;
+      inquiryForm.reset();
+    } catch (err) {
+      formFeedback.className = 'form-feedback error';
+      formFeedback.innerHTML = `Could not submit automatically right now. Please <a href="${mailtoHref}" class="text-link">click here to send directly to ${RECIPIENT_EMAIL}</a>.`;
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalLabel;
+    }
   });
 });
